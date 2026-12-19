@@ -1,4 +1,4 @@
-"""JSON Cleanup Sprint — make.fun entry.
+"""JSON Cleanup Sprint — make.fun entry (revision 19 Dec).
 
 Writes a Node.js 22 program (the judged text, at most 1,000 characters)
 to /output/entry.txt, or $MAKEFUN_OUTPUT_DIR/entry.txt when set.
@@ -7,35 +7,30 @@ Standard library only, deterministic.
 
 import os
 
-TEXT = """// JSON Cleanup — Node.js 22, standard library only.
-// First record per id wins; sort by ascending numeric id.
+TEXT = """// JSON Cleanup — Node.js 22, stdlib only. First record per
+// id wins; survivors sort by ascending numeric id.
 const fs = require("node:fs");
 
-// Strip a BOM JSON.parse rejects (first char only).
-const input = fs.readFileSync(0, "utf8");
-const records = JSON.parse(input[0] === "\\uFEFF" ? input.slice(1) : input);
+// Read stdin once; drop a BOM JSON.parse would reject.
+const text = fs.readFileSync(0, "utf8");
+const records = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
 
-// One pass: keep first record per id untouched (all fields and
-// field order preserved); drop later duplicates.
-const seenIds = new Set();
-const survivors = [];
-let lastId = -Infinity;
-let ascending = true;
+// One pass, one Set lookup per record: add() grows the set
+// only for a new id (-0 = 0), so unchanged size = duplicate.
+// First records stay untouched, every field in order.
+const seen = new Set();
+const kept = [];
 for (const record of records) {
-  const id = record.id;
-  if (seenIds.has(id)) continue;
-  seenIds.add(id);
-  if (id < lastId) ascending = false;
-  lastId = id;
-  survivors.push(record);
+  const before = seen.size;
+  seen.add(record.id);
+  if (seen.size !== before) kept.push(record);
 }
 
-// Direct comparison (not strings/subtraction) orders negatives and
-// large safe integers exactly; skip sort if already ascending.
-if (!ascending) {
-  survivors.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-}
-process.stdout.write(JSON.stringify(survivors) + "\\n");
+// Direct comparison, never strings or subtraction: negatives
+// and large safe integers order exactly. TimSort is linear on
+// sorted runs, so no ascending-tracking flag is needed.
+kept.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+process.stdout.write(JSON.stringify(kept) + "\\n");
 """
 
 
